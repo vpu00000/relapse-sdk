@@ -1,4 +1,3 @@
-// Copyright (C) 2026 vpu007
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { Channel } from "relapsesdk";

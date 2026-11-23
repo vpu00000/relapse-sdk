@@ -1,4 +1,3 @@
-// Copyright (C) 2026 vpu007
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /// <reference types="node" preserve="true" />
@@ -15,6 +14,11 @@ export {
 export { listClients, watchClients, type DiscoveryOptions, type WatchOptions } from "./discovery.js";
 export { launch, type LaunchOptions } from "./launcher.js";
 export { RelapseError, type ErrorCode } from "./errors.js";
+export * as configuration from "./configuration.js";
+export type {
+  ConfigurationOptions, ConfigurationObject, GlobalConfiguration, ConfigurationOverrides,
+  ProfileConfiguration, ResolvedConfiguration,
+} from "./configuration.js";
 export * as profiles from "./profiles.js";
 export type { ProfileInfo, ProfileOptions, ProfilePaths } from "./profiles.js";
 export type { JsonValue } from "./internal/json.js";

@@ -1,75 +1,83 @@
-// Copyright (C) 2026 vpu007
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { lstat, mkdir, readdir } from "node:fs/promises";
-import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
+import {
+  configDirectory, dataDirectory, profilePath as configurationPath,
+  resolve as resolveConfiguration, writeProfile, type ConfigurationOptions,
+} from "./configuration.js";
+import { isValidName } from "./internal/profile-name.js";
 
-export interface ProfileOptions {
-  homeDirectory?: string;
-}
+export { isValidName } from "./internal/profile-name.js";
+
+export type ProfileOptions = ConfigurationOptions;
 
 export interface ProfileInfo {
   name: string;
-  directory: string;
+  dataDir: string;
+  configFile: string;
 }
 
 export interface ProfilePaths {
-  directory: string;
+  dataDir: string;
   state: string;
   cookies: string;
+  configFile: string;
 }
 
-export function isValidName(name: string): boolean {
-  return typeof name === "string" && /^[a-zA-Z0-9._-]{1,64}$/u.test(name) && name !== "." && name !== "..";
+function info(name: string, dataDir: string, options: ProfileOptions): ProfileInfo {
+  return { name, dataDir, configFile: configurationPath(name, options) };
 }
 
-export function directory(options: ProfileOptions = {}): string {
-  const home = options.homeDirectory ?? homedir();
-  if (!isAbsolute(home)) throw new TypeError("homeDirectory must be an absolute path.");
-  return join(home, ".local", "share", "relapse", "profiles");
-}
-
-export function path(name: string, options: ProfileOptions = {}): string {
-  if (!isValidName(name)) {
-    throw new TypeError("Profile names must contain 1–64 letters, digits, dots, underscores or hyphens, excluding . and ..");
-  }
-  return join(directory(options), name);
-}
-
-export function paths(name: string, options: ProfileOptions = {}): ProfilePaths {
-  const profile = path(name, options);
+export async function paths(name: string, options: ProfileOptions = {}): Promise<ProfilePaths> {
+  const configuration = await resolveConfiguration(name, options);
   return {
-    directory: profile,
-    state: join(profile, "state"),
-    cookies: join(profile, "state", "app", "data", "sober", "cookies"),
+    dataDir: configuration.dataDir,
+    state: join(configuration.dataDir, "state"),
+    cookies: join(configuration.dataDir, "state", "app", "data", "sober", "cookies"),
+    configFile: configurationPath(name, options),
   };
 }
 
 export async function get(name: string, options: ProfileOptions = {}): Promise<ProfileInfo> {
-  const profile = path(name, options);
-  const stat = await lstat(profile);
-  if (!stat.isDirectory()) throw new Error("Profile must be a directory, not a symlink or other file.");
-  return { name, directory: profile };
+  const configFile = configurationPath(name, options);
+  const configured = await lstat(configFile);
+  if (!configured.isFile()) throw new Error("Profile configuration must be a regular file.");
+  const configuration = await resolveConfiguration(name, options);
+  return info(name, configuration.dataDir, options);
 }
 
 export async function list(options: ProfileOptions = {}): Promise<ProfileInfo[]> {
-  const root = directory(options);
+  const root = join(configDirectory(options), "profiles");
   const entries = await readdir(root, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return [];
     throw error;
   });
-  return entries.filter(entry => entry.isDirectory() && isValidName(entry.name))
-    .map(entry => ({ name: entry.name, directory: join(root, entry.name) }))
-    .sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+  const names = entries.filter(entry => entry.isDirectory() && isValidName(entry.name))
+    .map(entry => entry.name).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  const result: ProfileInfo[] = [];
+  for (const name of names) {
+    try {
+      result.push(await get(name, options));
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+  }
+  return result;
 }
 
-/** Creates a fresh profile directory. The launcher initializes its state on first use. */
 export async function create(name: string, options: ProfileOptions = {}): Promise<ProfileInfo> {
-  const profile = path(name, options);
-  const root = directory(options);
+  const configFile = configurationPath(name, options);
+  const root = join(dataDirectory(options), "profiles");
+  const dataDir = join(root, name);
+  const configured = await lstat(configFile).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return undefined;
+    throw error;
+  });
+  if (configured) throw new Error("Profile already exists.");
   await mkdir(root, { recursive: true, mode: 0o700 });
   if (!(await lstat(root)).isDirectory()) throw new Error("Profiles directory must not be a symlink.");
-  await mkdir(profile, { mode: 0o700 });
-  return { name, directory: profile };
+  await mkdir(dataDir, { mode: 0o700 });
+  await writeProfile(name, { dataDir, override: {} }, options);
+  return info(name, dataDir, options);
 }

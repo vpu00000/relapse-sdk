@@ -1,9 +1,8 @@
 {
   "name": "relapsesdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Node.js SDK for building Relapse tools and frontends.",
   "license": "GPL-3.0-or-later",
-  "author": "vpu007",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vpu00000/relapse-sdk.git"
@@ -30,6 +29,10 @@
     "./profiles": {
       "types": "./dist/profiles.d.ts",
       "default": "./dist/profiles.js"
+    },
+    "./configuration": {
+      "types": "./dist/configuration.d.ts",
+      "default": "./dist/configuration.js"
     }
   },
   "files": [
