@@ -2,10 +2,13 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { isValidName } from "./profiles.js";
 
 export interface LaunchOptions {
   profile: string;
+  /** Defaults to $HOME/.local/bin/relapse-launcher. */
   launcherPath?: string;
   placeId?: string;
   jobId?: string;
@@ -17,7 +20,8 @@ export interface LaunchOptions {
 /** Resolves when the launcher process starts, before a client or executor is necessarily ready. */
 export async function launch(options: LaunchOptions): Promise<ChildProcess> {
   if (!isValidName(options.profile)) throw new TypeError("Invalid profile name.");
-  const launcher = options.launcherPath ?? "relapse-launcher";
+  const env = { ...(options.env ?? process.env) };
+  const launcher = options.launcherPath ?? join(env.HOME ?? homedir(), ".local", "bin", "relapse-launcher");
   if (!launcher || launcher.includes("\0")) throw new TypeError("Invalid launcher executable.");
   const args = ["--profile", options.profile, "--no-launch-ui"];
   const place = options.placeId?.trim() ?? "";
@@ -33,7 +37,6 @@ export async function launch(options: LaunchOptions): Promise<ChildProcess> {
     const uri = `roblox://placeId=${BigInt(place)}${job ? `&gameInstanceId=${job}` : ""}`;
     args.push("--", uri);
   }
-  const env = { ...(options.env ?? process.env) };
   delete env.LD_PRELOAD;
   delete env.LD_AUDIT;
   delete env.LD_LIBRARY_PATH;
